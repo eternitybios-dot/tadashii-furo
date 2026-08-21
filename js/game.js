@@ -421,7 +421,8 @@ function viewSkit() {
         <div class="skit-jp ${beat.kind}">${beat.jp}</div>
         <div class="skit-en">${beat.en}</div>
       </div>
-      <p class="hint">タップで飛ばす · Tap to skip beat</p>
+      <p class="hint">タップで次へ · 下のボタンで劇を飛ばす</p>
+      <button class="btn btn-ghost" data-act="select">劇を飛ばして入湯！</button>
     </div>`;
 }
 
