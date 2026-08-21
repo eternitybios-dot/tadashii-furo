@@ -4,6 +4,8 @@ const Sfx = (() => {
   let ctx = null;
   let muted = false;
   let master = null;
+  let drone = null;
+  let droneGain = null;
 
   function ac() {
     if (!ctx) {
@@ -68,6 +70,7 @@ const Sfx = (() => {
     toggleMute() {
       muted = !muted;
       if (master) master.gain.value = muted ? 0 : 0.28;
+      if (muted && droneGain) droneGain.gain.value = 0;
       return muted;
     },
     isMuted() {
@@ -144,6 +147,33 @@ const Sfx = (() => {
     playBath(kind) {
       if (typeof api[kind] === "function") api[kind]();
       else api.soak();
+    },
+    ambience(on, heat) {
+      if (muted) {
+        if (droneGain) droneGain.gain.value = 0;
+        return;
+      }
+      const c = ac();
+      if (on && !drone) {
+        drone = c.createOscillator();
+        drone.type = "sawtooth";
+        drone.frequency.value = 48;
+        const f = c.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.value = 180;
+        droneGain = c.createGain();
+        droneGain.gain.value = 0.0001;
+        drone.connect(f);
+        f.connect(droneGain);
+        droneGain.connect(master);
+        drone.start();
+      }
+      if (droneGain) {
+        const t = c.currentTime;
+        const g = on ? 0.04 + heat * 0.08 : 0.0001;
+        droneGain.gain.cancelScheduledValues(t);
+        droneGain.gain.linearRampToValueAtTime(g, t + 0.2);
+      }
     },
   };
   return api;

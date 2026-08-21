@@ -14,6 +14,7 @@ const Game = {
   lastTs: 0,
   ticker: "",
   tickerT: 0,
+  shownScore: 0,
 };
 
 function clamp(n, a, b) {
@@ -59,12 +60,14 @@ function affinity(ch, bath) {
   return 1;
 }
 
-function popup(text) {
-  const el = document.createElement("div");
-  el.className = "popup";
-  el.textContent = text;
-  document.getElementById("fx-layer").appendChild(el);
-  setTimeout(() => el.remove(), 750);
+function popup(text, cls) {
+  Fx.scorePop(text, cls);
+}
+
+function kicker(text) {
+  return [...text]
+    .map((ch, i) => `<span style="animation-delay:${i * 0.05}s">${ch === " " ? "&nbsp;" : ch}</span>`)
+    .join("");
 }
 
 function newRun() {
@@ -91,6 +94,7 @@ function newRun() {
     repeats: {},
     ended: false,
   };
+  Game.shownScore = 0;
 }
 
 function enterBath(id) {
@@ -110,6 +114,12 @@ function enterBath(id) {
 
   Sfx.playBath(bath.sfx);
   popup(bath.onomato);
+  Fx.setBath(bath);
+  if (bath.tags.includes("cold")) Fx.splash(true);
+  else if (bath.sfx === "fire") {
+    Fx.splash(false);
+    Fx.sparks();
+  } else Fx.splash(false);
 
   let comboBonus = 0;
   const fromSauna = prev && prev.tags.includes("sauna");
@@ -124,14 +134,17 @@ function enterBath(id) {
     run.heat = clamp(run.heat - 10, 0, 100);
     comboBonus = 220 * run.comboDecay * affinity(ch, bath);
     run.comboDecay *= 0.72;
-    popup("王道コンボ！");
+    popup("王道コンボ！", "combo");
+    Fx.combo();
+    Fx.ribbon("王道コンボ");
     Game.ticker = CHEERS_LIVE.combo[0];
     Sfx.call();
   } else if (fromHot && toCold) {
     run.totonoe = clamp(run.totonoe + 18 * run.comboDecay, 0, 100);
     run.heat = clamp(run.heat - 6, 0, 100);
     comboBonus = 90 * run.comboDecay;
-    popup("熱→冷！");
+    popup("熱→冷！", "combo");
+    Fx.combo();
   } else if (prev && prev.tags.includes("cold") && bath.tags.includes("sauna")) {
     comboBonus = 70;
     run.strain = clamp(run.strain + 4, 0, 100);
@@ -149,6 +162,7 @@ function enterBath(id) {
   const unique = new Set(run.sequence).size;
   const enterScore = (55 + unique * 8 + comboBonus) * affinity(ch, bath) * repeatMul;
   run.score += enterScore;
+  popup(`+${Math.floor(enterScore)}`, "score");
 
   if (run.totonoe >= 100) startTotonoe();
   renderPlay(false);
@@ -163,6 +177,7 @@ function startTotonoe() {
   run.strain = clamp((run.strain + 72) / 2, 0, 100);
   run.score += 850 + run.totonoeCount * 80;
   Sfx.totonoe();
+  Fx.totonoe();
   renderTotonoe(true);
 }
 
@@ -173,7 +188,7 @@ function drinkFlavor() {
   const h = harmony(run.comfort, run.strain);
   const unique = new Set(run.sequence).size;
   let d =
-    (run.comfort + run.strain) / 2 * 0.45 +
+    ((run.comfort + run.strain) / 2) * 0.45 +
     h * 38 +
     run.totonoeCount * 14 +
     unique * 2.2;
@@ -210,9 +225,12 @@ function finish(overheated) {
   run.ended = true;
   run.overheated = overheated;
   run.current = null;
+  Fx.setBath(null);
+  Sfx.ambience(false, 0);
   if (overheated) {
     Sfx.overheat();
     if (navigator.vibrate) navigator.vibrate([70, 40, 90, 40, 120]);
+    Fx.ko();
     Game.mode = "ko";
     saveBest(Game.charId, run.score);
     render();
@@ -220,6 +238,7 @@ function finish(overheated) {
   }
   drinkFlavor();
   Sfx.pour();
+  Fx.pour(character().drink);
   Game.mode = "drink";
   saveBest(Game.charId, run.score);
   render();
@@ -258,11 +277,7 @@ function applyBath(dt) {
 
   const h = harmony(run.comfort, run.strain);
   const tick =
-    (run.comfort * 0.42 + run.strain * 0.42) *
-    (0.35 + 0.65 * h) *
-    af *
-    dt *
-    1.15;
+    (run.comfort * 0.42 + run.strain * 0.42) * (0.35 + 0.65 * h) * af * dt * 1.15;
   run.score += tick;
 
   if (h > 0.82 && run.comfort > 40 && run.strain > 40) {
@@ -281,6 +296,8 @@ function applyBath(dt) {
 function patchHud() {
   const run = Game.run;
   if (!run || Game.mode !== "play") return;
+  Fx.setHeat(run.heat);
+  Sfx.ambience(true, run.heat / 100);
   const setBar = (id, v) => {
     const el = document.querySelector(`#${id} i`);
     const n = document.querySelector(`#${id} .num`);
@@ -291,15 +308,36 @@ function patchHud() {
   setBar("g-comfort", run.comfort);
   setBar("g-strain", run.strain);
   setBar("g-totonoe", run.totonoe);
+  document.getElementById("g-heat")?.classList.toggle("hot", run.heat >= 78);
+  document.getElementById("g-totonoe")?.classList.toggle("ready", run.totonoe >= 70);
+
+  const next = Math.floor(run.score);
   const score = document.getElementById("hud-score");
+  if (score) {
+    const prev = Game.shownScore;
+    Game.shownScore += (next - Game.shownScore) * 0.25;
+    const shown = Math.floor(Game.shownScore);
+    if (shown !== Number(score.textContent)) {
+      score.textContent = String(shown);
+      if (next - prev > 8) {
+        score.classList.remove("bump");
+        void score.offsetWidth;
+        score.classList.add("bump");
+      }
+    }
+  }
   const time = document.getElementById("hud-time");
-  if (score) score.textContent = String(Math.floor(run.score));
   if (time) {
     time.textContent = `${Math.max(0, run.time).toFixed(1)}s`;
     time.classList.toggle("low", run.time < 12);
   }
   const ticker = document.getElementById("ticker");
-  if (ticker) ticker.textContent = Game.ticker;
+  if (ticker && ticker.textContent !== Game.ticker) {
+    ticker.textContent = Game.ticker;
+    ticker.style.animation = "none";
+    void ticker.offsetWidth;
+    ticker.style.animation = "";
+  }
   document.body.classList.toggle("heatwave", run.heat >= 88);
   document.body.classList.toggle("hot-filter", run.heat >= 70);
   const drinkBtn = document.getElementById("btn-drink");
@@ -355,10 +393,16 @@ function advanceSkit() {
   }
   const beat = OPENING_SKIT[Game.skitIndex];
   Game.skitTimer = beat.wait / 1000;
-  if (beat.kind === "stomp") Sfx.stomp();
-  else if (beat.kind === "call" || beat.kind === "final") Sfx.call();
-  else if (beat.kind === "warn") Sfx.warn();
-  else Sfx.click();
+  if (beat.kind === "stomp") {
+    Sfx.stomp();
+    Fx.stomp();
+  } else if (beat.kind === "call" || beat.kind === "final") {
+    Sfx.call();
+    Fx.stomp();
+  } else if (beat.kind === "warn") {
+    Sfx.warn();
+    Fx.hit(0.35);
+  } else Sfx.click();
   render();
 }
 
@@ -375,6 +419,12 @@ function stage() {
 
 function render() {
   document.body.classList.remove("heatwave", "hot-filter");
+  const modeChanged = Game._drawnMode !== Game.mode;
+  Game._drawnMode = Game.mode;
+  Fx.setMode(Game.mode);
+  if (modeChanged && ["title", "select", "howto", "drink", "result", "ko"].includes(Game.mode)) {
+    Fx.wipe();
+  }
   const s = stage();
   if (Game.mode === "title") s.innerHTML = viewTitle();
   else if (Game.mode === "skit") s.innerHTML = viewSkit();
@@ -397,7 +447,7 @@ function viewTitle() {
         <div class="cheer"><div class="pom">✨</div><div class="body">📣</div></div>
         <div class="cheer"><div class="pom">📣</div><div class="body">🥁</div></div>
       </div>
-      <h1 class="hero-title">正しい風呂の入り方</h1>
+      <h1 class="hero-title kicker">${kicker("正しい風呂の入り方")}</h1>
       <div class="hero-en">${en}</div>
       <div class="stamp">入浴検定</div>
       <p class="lead">
@@ -445,7 +495,7 @@ function viewSelect() {
   }).join("");
   return `
     <div class="screen">
-      <h1 class="hero-title" style="font-size:28px">誰が入るか</h1>
+      <h1 class="hero-title kicker" style="font-size:28px">${kicker("誰が入るか")}</h1>
       <div class="hero-en">CHOOSE YOUR WET DESTINY</div>
       <div class="char-grid">${cards}</div>
       <div class="sticky-cta">
@@ -501,13 +551,19 @@ function viewPlay() {
     .join("");
   const human = BATHS.filter((b) => b.wing === "human").map((b) => bathButton(b, run.current)).join("");
   const monster = BATHS.filter((b) => b.wing === "monster").map((b) => bathButton(b, run.current)).join("");
+  const soakClass = [
+    "soak-stage",
+    now ? "" : "empty",
+    now && now.tags.includes("cold") ? "cold" : "",
+    now && now.tags.includes("sauna") ? "sauna" : "",
+  ].join(" ");
   return `
     <div class="screen">
       <div class="hud">
         <div class="hud-row">
           <div>${ch.emoji} <b>${ch.name}</b></div>
           <div>
-            <span class="score" id="hud-score">${Math.floor(run.score)}</span>
+            <span class="score" id="hud-score">${Math.floor(Game.shownScore || run.score)}</span>
             <span class="time" id="hud-time">${run.time.toFixed(1)}s</span>
           </div>
         </div>
@@ -516,12 +572,17 @@ function viewPlay() {
         ${gauge("g-strain", "しんどさ", run.strain, "g-strain")}
         ${gauge("g-totonoe", "整い", run.totonoe, "g-totonoe")}
       </div>
-      <div class="now">
-        ${
-          now
-            ? `<strong>${now.emoji} ${now.name}</strong><span class="en">${now.en}</span>${now.desc}`
-            : "湯に入れ。順番が、人格になる。"
-        }
+      <div class="${soakClass}" data-id="${now ? now.id : ""}">
+        <div class="soak-label">
+          ${
+            now
+              ? `<strong>${now.emoji} ${now.name}</strong> · ${now.onomato}<div class="en">${now.en}</div>`
+              : "湯に入れ。順番が、人格になる。"
+          }
+        </div>
+        <div class="tub"><div class="water"></div></div>
+        <div class="bather">${ch.emoji}</div>
+        ${now ? '<div class="splash-ring"></div>' : ""}
       </div>
       <div class="seq">${seq}</div>
       <div class="wing-label">人間の湯</div>
@@ -560,11 +621,18 @@ function viewDrink() {
   const ch = character();
   const drink = DRINKS[ch.drink];
   const run = Game.run;
-  const stars = "★".repeat(Math.max(1, Math.round(run.deliciousness / 20))) + "☆".repeat(Math.max(0, 5 - Math.round(run.deliciousness / 20)));
+  const fill = Math.max(18, Math.round(run.deliciousness));
+  const stars =
+    "★".repeat(Math.max(1, Math.round(run.deliciousness / 20))) +
+    "☆".repeat(Math.max(0, 5 - Math.round(run.deliciousness / 20)));
   return `
     <div class="screen">
       <p class="lead" style="text-align:center">上がり。${ch.name}の一杯。</p>
       <div class="drink-hero">${drink.emoji}</div>
+      <div class="glass ${ch.drink}" style="--fill:${fill}%">
+        <div class="liquid"></div>
+        <div class="foam"></div>
+      </div>
       <h1 class="hero-title" style="font-size:28px;text-align:center">${drink.name}</h1>
       <div class="hero-en" style="text-align:center">${drink.en}</div>
       <div class="stars">${stars}</div>
@@ -590,7 +658,7 @@ function viewResult() {
         <div class="en">FINAL SEQUENCE</div>
         <h2 class="rank-jp">${r.jp}</h2>
         <div class="hero-en">${r.en}</div>
-        <p class="score" style="font-size:42px;margin:8px 0">${Math.floor(run.score)}</p>
+        <p class="score" id="result-score" data-target="${Math.floor(run.score)}" style="font-size:42px;margin:8px 0">0</p>
         <p class="lead">
           ${ch.emoji} ${ch.name}<br>
           順番：${seq}<br>
@@ -623,6 +691,20 @@ function viewKo() {
     </div>`;
 }
 
+function countUp(el) {
+  const target = Number(el.dataset.target || 0);
+  const start = performance.now();
+  const dur = 1100;
+  function step(now) {
+    const t = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = String(Math.floor(target * eased));
+    if (t < 1) requestAnimationFrame(step);
+    else el.textContent = String(target);
+  }
+  requestAnimationFrame(step);
+}
+
 function bind() {
   const root = stage();
   root.querySelectorAll("[data-act]").forEach((el) => {
@@ -631,6 +713,7 @@ function bind() {
   root.querySelectorAll("[data-pick]").forEach((el) => {
     el.addEventListener("click", () => {
       Sfx.click();
+      Fx.hit(0.18);
       const id = el.getAttribute("data-pick");
       if (Game.charId === id) {
         onAct("howto");
@@ -643,6 +726,8 @@ function bind() {
   root.querySelectorAll("[data-bath]").forEach((el) => {
     el.addEventListener("click", () => enterBath(el.getAttribute("data-bath")));
   });
+  const rs = document.getElementById("result-score");
+  if (rs) countUp(rs);
 }
 
 function onAct(act) {
@@ -660,6 +745,7 @@ function onAct(act) {
     render();
   } else if (act === "go") {
     Sfx.stomp();
+    Fx.stomp();
     newRun();
     Game.ticker = "オーエス！湯けむりに勝て！";
     Game.mode = "play";
@@ -667,6 +753,7 @@ function onAct(act) {
   } else if (act === "leave") {
     if (Game.run && Game.run.lock <= 0) {
       Game.run.current = null;
+      Fx.setBath(null);
       popup("上がり？まだ早い");
       renderPlay(true);
     }
@@ -682,6 +769,7 @@ function onAct(act) {
   } else if (act === "title") {
     Game.mode = "title";
     Game.run = null;
+    Sfx.ambience(false, 0);
     render();
   }
 }
@@ -703,42 +791,6 @@ function renderPlay(force) {
   }
 }
 
-function steamCanvas() {
-  const c = document.getElementById("steam");
-  const x = c.getContext("2d");
-  const bits = Array.from({ length: 40 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: 8 + Math.random() * 22,
-    v: 0.02 + Math.random() * 0.05,
-    a: 0.04 + Math.random() * 0.08,
-  }));
-  function fit() {
-    c.width = innerWidth;
-    c.height = innerHeight;
-  }
-  fit();
-  addEventListener("resize", fit);
-  (function draw() {
-    x.clearRect(0, 0, c.width, c.height);
-    for (const p of bits) {
-      p.y -= p.v * 0.008;
-      if (p.y < -0.1) {
-        p.y = 1.1;
-        p.x = Math.random();
-      }
-      const g = x.createRadialGradient(p.x * c.width, p.y * c.height, 0, p.x * c.width, p.y * c.height, p.r);
-      g.addColorStop(0, `rgba(230,220,200,${p.a})`);
-      g.addColorStop(1, "rgba(230,220,200,0)");
-      x.fillStyle = g;
-      x.beginPath();
-      x.arc(p.x * c.width, p.y * c.height, p.r, 0, Math.PI * 2);
-      x.fill();
-    }
-    requestAnimationFrame(draw);
-  })();
-}
-
 document.getElementById("btn-mute").addEventListener("click", () => {
   const m = Sfx.toggleMute();
   document.getElementById("btn-mute").classList.toggle("muted", m);
@@ -747,6 +799,6 @@ document.getElementById("btn-mute").addEventListener("click", () => {
 
 document.getElementById("brand-en").textContent = TITLES_EN[0];
 
-steamCanvas();
+Fx.init();
 render();
 requestAnimationFrame(loop);
