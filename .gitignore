@@ -1,0 +1,5 @@
+agent-tools/
+terminals/
+.cursor/
+*.log
+.DS_Store
