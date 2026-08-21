@@ -212,6 +212,7 @@ function finish(overheated) {
   run.current = null;
   if (overheated) {
     Sfx.overheat();
+    if (navigator.vibrate) navigator.vibrate([70, 40, 90, 40, 120]);
     Game.mode = "ko";
     saveBest(Game.charId, run.score);
     render();

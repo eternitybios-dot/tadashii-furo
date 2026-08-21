@@ -5,11 +5,17 @@
 王道はサウナ↔水風呂。ただし **整うと時間ロス**。**のぼせるとゲームオーバー**。
 上がったあとの一杯（ビール／生き血／天ビール／アブラムシ）がボーナスになる。
 
-モバイルでも遊べます。ファイルを開くか、静的サーバで `index.html` を出してください。
+モバイルでも遊べます。`index.html` を開くか、静的サーバで出してください。
 
 ```bash
 python3 -m http.server 8080
 # http://localhost:8080
+```
+
+Git リポジトリは `main` に初期化済みです。GitHub へ上げる場合：
+
+```bash
+gh repo create tadashii-furo --public --source=. --remote=origin --push
 ```
 
 ## 遊び方

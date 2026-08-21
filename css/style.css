@@ -29,6 +29,8 @@ body {
   font-family: "M PLUS Rounded 1c", "Hiragino Sans", sans-serif;
   overflow-x: hidden;
   touch-action: manipulation;
+  overscroll-behavior: none;
+  user-select: none;
 }
 
 body {
