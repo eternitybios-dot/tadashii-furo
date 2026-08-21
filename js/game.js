@@ -438,7 +438,7 @@ function viewSelect() {
         <div>
           <h3>${c.name} ${c.face}</h3>
           <div class="en">${c.en}</div>
-          <p>${c.blurb}<br><i>${c.blurbEn}</i></p>
+          <p>${c.blurb}</p>
           ${b}
         </div>
       </button>`;
