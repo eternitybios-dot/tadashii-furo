@@ -448,7 +448,9 @@ function viewSelect() {
       <h1 class="hero-title" style="font-size:28px">誰が入るか</h1>
       <div class="hero-en">CHOOSE YOUR WET DESTINY</div>
       <div class="char-grid">${cards}</div>
-      <button class="btn btn-primary" data-act="howto" ${Game.charId ? "" : "disabled"}>この人で入る</button>
+      <div class="sticky-cta">
+        <button class="btn btn-primary" data-act="howto" ${Game.charId ? "" : "disabled"}>この人で入る</button>
+      </div>
     </div>`;
 }
 
@@ -629,7 +631,12 @@ function bind() {
   root.querySelectorAll("[data-pick]").forEach((el) => {
     el.addEventListener("click", () => {
       Sfx.click();
-      Game.charId = el.getAttribute("data-pick");
+      const id = el.getAttribute("data-pick");
+      if (Game.charId === id) {
+        onAct("howto");
+        return;
+      }
+      Game.charId = id;
       render();
     });
   });
