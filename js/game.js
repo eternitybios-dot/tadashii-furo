@@ -190,7 +190,7 @@ function drinkFlavor() {
 
   d = clamp(d, 4, 100);
   run.deliciousness = d;
-  run.score += d * 14;
+  run.score += d * 14 + 520 + unique * 35 + run.totonoeCount * 120;
 
   const lines = [
     [90, `${drink.name}が、人生の答えになった。`, `${drink.en} just solved your taxes.`],
@@ -603,7 +603,7 @@ function viewResult() {
 function viewKo() {
   const ch = character();
   const run = Game.run;
-  const line = ch.gameover[Math.floor(run.score) % ch.gameover.length];
+  const line = ch.gameover[run.sequence.length % ch.gameover.length];
   const last = run.sequence.length ? bathById(run.sequence[run.sequence.length - 1]) : null;
   return `
     <div class="overlay ko" style="position:relative;min-height:70vh;border-radius:20px;margin-top:12px">

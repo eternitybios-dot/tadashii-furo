@@ -480,10 +480,14 @@ body {
 }
 
 .bath .en {
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   font-size: 9px;
   opacity: 0.65;
   line-height: 1.2;
+  min-height: 2.4em;
 }
 
 .actions {
@@ -493,6 +497,9 @@ body {
   margin-top: 12px;
   position: sticky;
   bottom: 8px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: linear-gradient(180deg, transparent, var(--navy) 30%);
+  padding-top: 10px;
 }
 
 .btn-drink {
